@@ -1,3 +1,4 @@
 <resources>
     <string name="app_name">워치 타이머</string>
+    <string name="tile_label">워치 타이머</string>
 </resources>
