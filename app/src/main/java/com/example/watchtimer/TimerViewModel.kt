@@ -54,22 +54,19 @@ class TimerViewModel(application: Application) : AndroidViewModel(application) {
     private var timerJob: Job? = null
     private var targetEndElapsedMs: Long = 0L
 
-    fun addMinutes(minutes: Int) {
-        val addedSeconds = minutes * 60L
-        var shouldStart = false
-        _uiState.update { state ->
-            shouldStart = !state.isRunning
-            val newRemaining = state.remainingSeconds + addedSeconds
-            if (state.isRunning) {
-                targetEndElapsedMs += addedSeconds * 1000L
-            }
-            state.copy(
-                remainingSeconds = newRemaining,
-                initialSeconds = state.initialSeconds + addedSeconds,
+    fun selectMinutes(minutes: Int) {
+        if (_uiState.value.isRunning) {
+            pauseTimer()
+        }
+        val secs = minutes.coerceAtLeast(0) * 60L
+        _uiState.update {
+            it.copy(
+                remainingSeconds = secs,
+                initialSeconds = secs,
                 resetTapCount = 0
             )
         }
-        if (shouldStart) {
+        if (secs > 0L) {
             startTimer()
         }
     }

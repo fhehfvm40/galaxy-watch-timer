@@ -72,7 +72,7 @@ private val DarkButton = Color(0xFF333333)
 @Composable
 fun WatchTimerApp(
     uiState: TimerUiState,
-    onAddMinutes: (Int) -> Unit,
+    onSelectMinutes: (Int) -> Unit,
     onToggleTimer: () -> Unit,
     onResetTimer: () -> Unit,
     onApplyCustomMinutes: (Int) -> Unit,
@@ -91,7 +91,7 @@ fun WatchTimerApp(
         composable("home") {
             TimerMainScreen(
                 uiState = uiState,
-                onAddMinutes = onAddMinutes,
+                onSelectMinutes = onSelectMinutes,
                 onToggleTimer = onToggleTimer,
                 onResetTimer = onResetTimer,
                 onOpenTimePicker = { navController.navigate("time_picker") },
@@ -142,7 +142,7 @@ fun WatchTimerApp(
 @Composable
 private fun TimerMainScreen(
     uiState: TimerUiState,
-    onAddMinutes: (Int) -> Unit,
+    onSelectMinutes: (Int) -> Unit,
     onToggleTimer: () -> Unit,
     onResetTimer: () -> Unit,
     onOpenTimePicker: () -> Unit,
@@ -189,23 +189,26 @@ private fun TimerMainScreen(
             )
         }
 
-        // 중하단: +10 / +20 / +30 퀵 추가 버튼 (Wear Button)
+        // 중하단: 10분 / 20분 / 30분 타이머 선택 버튼 (Wear Button)
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally)
         ) {
             listOf(10, 20, 30).forEach { mins ->
+                val isSelected = uiState.initialSeconds == mins * 60L
                 Button(
-                    onClick = { onAddMinutes(mins) },
-                    colors = ButtonDefaults.buttonColors(backgroundColor = DarkButton),
+                    onClick = { onSelectMinutes(mins) },
+                    colors = ButtonDefaults.buttonColors(
+                        backgroundColor = if (isSelected) BlueStart.copy(alpha = 0.55f) else DarkButton
+                    ),
                     modifier = Modifier
                         .weight(1f)
                         .height(34.dp)
                 ) {
                     Text(
-                        text = "+${mins}분",
+                        text = "${mins}분",
                         color = Color.White,
-                        fontSize = 11.sp,
+                        fontSize = 12.sp,
                         fontWeight = FontWeight.SemiBold,
                         maxLines = 1
                     )

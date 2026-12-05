@@ -34,7 +34,7 @@ class MainActivity : ComponentActivity() {
             MaterialTheme {
                 WatchTimerApp(
                     uiState = uiState,
-                    onAddMinutes = timerViewModel::addMinutes,
+                    onSelectMinutes = timerViewModel::selectMinutes,
                     onToggleTimer = timerViewModel::toggleTimer,
                     onResetTimer = timerViewModel::resetTimer,
                     onApplyCustomMinutes = timerViewModel::applyCustomMinutes,
