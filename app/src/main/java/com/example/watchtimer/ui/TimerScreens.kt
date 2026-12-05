@@ -14,22 +14,18 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.pager.HorizontalPager
-import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.BookmarkAdd
-import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.Delete
-import androidx.compose.material.icons.rounded.History
-import androidx.compose.material.icons.rounded.Pause
-import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material.icons.rounded.Repeat
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -51,17 +47,13 @@ import androidx.wear.compose.material.Button
 import androidx.wear.compose.material.ButtonDefaults
 import androidx.wear.compose.material.Chip
 import androidx.wear.compose.material.ChipDefaults
-import androidx.wear.compose.material.HorizontalPageIndicator
 import androidx.wear.compose.material.Icon
-import androidx.wear.compose.material.PageIndicatorState
-import androidx.wear.compose.material.Picker
 import androidx.wear.compose.material.PositionIndicator
 import androidx.wear.compose.material.Scaffold
 import androidx.wear.compose.material.Switch
 import androidx.wear.compose.material.Text
 import androidx.wear.compose.material.ToggleChip
 import androidx.wear.compose.material.ToggleChipDefaults
-import androidx.wear.compose.material.rememberPickerState
 import androidx.wear.compose.navigation.SwipeDismissableNavHost
 import androidx.wear.compose.navigation.composable
 import androidx.wear.compose.navigation.rememberSwipeDismissableNavController
@@ -97,52 +89,24 @@ fun WatchTimerApp(
         startDestination = "home"
     ) {
         composable("home") {
-            val pagerState = rememberPagerState(pageCount = { 2 })
-            val pageIndicatorState = remember(pagerState) {
-                object : PageIndicatorState {
-                    override val pageOffset: Float
-                        get() = pagerState.currentPageOffsetFraction
-                    override val selectedPage: Int
-                        get() = pagerState.currentPage
-                    override val pageCount: Int
-                        get() = pagerState.pageCount
-                }
-            }
+            TimerMainScreen(
+                uiState = uiState,
+                onAddMinutes = onAddMinutes,
+                onToggleTimer = onToggleTimer,
+                onResetTimer = onResetTimer,
+                onOpenTimePicker = { navController.navigate("time_picker") },
+                onOpenSettings = { navController.navigate("settings") }
+            )
+        }
 
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(Color.Black)
-            ) {
-                HorizontalPager(
-                    state = pagerState,
-                    modifier = Modifier.fillMaxSize()
-                ) { page ->
-                    when (page) {
-                        0 -> TimerMainScreen(
-                            uiState = uiState,
-                            onAddMinutes = onAddMinutes,
-                            onToggleTimer = onToggleTimer,
-                            onResetTimer = onResetTimer,
-                            onOpenTimePicker = { navController.navigate("time_picker") }
-                        )
-                        else -> SettingsAndMenuScreen(
-                            uiState = uiState,
-                            onToggleAutoRepeat = onToggleAutoRepeat,
-                            onToggleKeepScreenOn = onToggleKeepScreenOn,
-                            onOpenSave = { navController.navigate("save_memo") },
-                            onOpenRecords = { navController.navigate("records") }
-                        )
-                    }
-                }
-
-                HorizontalPageIndicator(
-                    pageIndicatorState = pageIndicatorState,
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .padding(bottom = 4.dp)
-                )
-            }
+        composable("settings") {
+            SettingsAndMenuScreen(
+                uiState = uiState,
+                onToggleAutoRepeat = onToggleAutoRepeat,
+                onToggleKeepScreenOn = onToggleKeepScreenOn,
+                onOpenSave = { navController.navigate("save_memo") },
+                onOpenRecords = { navController.navigate("records") }
+            )
         }
 
         composable("time_picker") {
@@ -181,99 +145,90 @@ private fun TimerMainScreen(
     onAddMinutes: (Int) -> Unit,
     onToggleTimer: () -> Unit,
     onResetTimer: () -> Unit,
-    onOpenTimePicker: () -> Unit
+    onOpenTimePicker: () -> Unit,
+    onOpenSettings: () -> Unit
 ) {
     Column(
         modifier = Modifier
             .fillMaxSize()
             .background(Color.Black)
-            .padding(horizontal = 18.dp, vertical = 14.dp),
+            .padding(horizontal = 18.dp, vertical = 12.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.SpaceBetween
     ) {
-        // 상단: 총 누적 시간 + 반복 상태 배지
+        // 상단: 누적 시간 + 반복 표시
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.Center,
             modifier = Modifier.padding(top = 2.dp)
         ) {
             Text(
-                text = "누적 ${TimerViewModel.formatTime(uiState.totalSeconds)}",
+                text = "누적 ${TimerViewModel.formatTime(uiState.totalSeconds)}" +
+                    if (uiState.autoRepeat) " ↻" else "",
                 color = AmberTotal,
                 fontSize = 12.sp,
                 fontWeight = FontWeight.Bold
             )
-            if (uiState.autoRepeat) {
-                Spacer(modifier = Modifier.width(5.dp))
-                Icon(
-                    imageVector = Icons.Rounded.Repeat,
-                    contentDescription = "자동 반복 켜짐",
-                    tint = AmberTotal,
-                    modifier = Modifier.size(13.dp)
-                )
-            }
         }
 
-        // 중앙: 남은 시간 (탭하면 시간 직접 설정)
-        Box(
+        // 중앙: 남은 시간 (Wear Button으로 확실한 터치 지원)
+        Button(
+            onClick = onOpenTimePicker,
+            colors = ButtonDefaults.buttonColors(backgroundColor = Color.Transparent),
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(14.dp))
-                .clickable(onClick = onOpenTimePicker)
-                .padding(vertical = 2.dp),
-            contentAlignment = Alignment.Center
+                .height(54.dp)
         ) {
             Text(
                 text = TimerViewModel.formatTime(uiState.remainingSeconds),
                 color = CyanAccent,
-                fontSize = if (uiState.remainingSeconds >= 3600) 32.sp else 40.sp,
+                fontSize = if (uiState.remainingSeconds >= 3600) 30.sp else 38.sp,
                 fontWeight = FontWeight.Bold,
                 maxLines = 1,
                 style = TextStyle(fontFeatureSettings = "tnum")
             )
         }
 
-        // 중하단: +10 / +20 / +30 퀵 추가 버튼
+        // 중하단: +10 / +20 / +30 퀵 추가 버튼 (Wear Button)
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally)
         ) {
             listOf(10, 20, 30).forEach { mins ->
-                Box(
+                Button(
+                    onClick = { onAddMinutes(mins) },
+                    colors = ButtonDefaults.buttonColors(backgroundColor = DarkButton),
                     modifier = Modifier
                         .weight(1f)
-                        .height(30.dp)
-                        .clip(RoundedCornerShape(15.dp))
-                        .background(DarkButton)
-                        .clickable { onAddMinutes(mins) },
-                    contentAlignment = Alignment.Center
+                        .height(34.dp)
                 ) {
                     Text(
                         text = "+${mins}분",
                         color = Color.White,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.SemiBold
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1
                     )
                 }
             }
         }
 
-        // 최하단: 리셋 & 시작/정지 원형 버튼
+        // 최하단: 리셋 / 시작(정지) / 설정·기록 버튼
         Row(
-            modifier = Modifier.padding(bottom = 6.dp),
-            horizontalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterHorizontally),
+            modifier = Modifier.padding(bottom = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Button(
                 onClick = onResetTimer,
                 colors = ButtonDefaults.buttonColors(backgroundColor = RedReset),
-                modifier = Modifier.size(44.dp)
+                modifier = Modifier.size(40.dp)
             ) {
                 Icon(
-                    imageVector = Icons.Rounded.Refresh,
+                    imageVector = Icons.Filled.Refresh,
                     contentDescription = "리셋",
                     tint = Color.White,
-                    modifier = Modifier.size(22.dp)
+                    modifier = Modifier.size(20.dp)
                 )
             }
 
@@ -282,13 +237,35 @@ private fun TimerMainScreen(
                 colors = ButtonDefaults.buttonColors(
                     backgroundColor = if (uiState.isRunning) OrangePause else BlueStart
                 ),
-                modifier = Modifier.size(48.dp)
+                modifier = Modifier.size(46.dp)
+            ) {
+                if (uiState.isRunning) {
+                    Text(
+                        text = "❚❚",
+                        color = Color.White,
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                } else {
+                    Icon(
+                        imageVector = Icons.Filled.PlayArrow,
+                        contentDescription = "시작",
+                        tint = Color.White,
+                        modifier = Modifier.size(24.dp)
+                    )
+                }
+            }
+
+            Button(
+                onClick = onOpenSettings,
+                colors = ButtonDefaults.buttonColors(backgroundColor = DarkButton),
+                modifier = Modifier.size(40.dp)
             ) {
                 Icon(
-                    imageVector = if (uiState.isRunning) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                    contentDescription = if (uiState.isRunning) "정지" else "시작",
+                    imageVector = Icons.Filled.Settings,
+                    contentDescription = "설정 및 기록",
                     tint = Color.White,
-                    modifier = Modifier.size(26.dp)
+                    modifier = Modifier.size(19.dp)
                 )
             }
         }
@@ -375,13 +352,6 @@ private fun SettingsAndMenuScreen(
                             color = AmberTotal
                         )
                     },
-                    icon = {
-                        Icon(
-                            imageVector = Icons.Rounded.BookmarkAdd,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp)
-                        )
-                    },
                     colors = ChipDefaults.chipColors(backgroundColor = BlueStart.copy(alpha = 0.25f)),
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -392,13 +362,6 @@ private fun SettingsAndMenuScreen(
                     onClick = onOpenRecords,
                     label = { Text("기록 보기", fontSize = 13.sp) },
                     secondaryLabel = { Text("${uiState.records.size}건 저장됨", fontSize = 11.sp) },
-                    icon = {
-                        Icon(
-                            imageVector = Icons.Rounded.History,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp)
-                        )
-                    },
                     colors = ChipDefaults.chipColors(backgroundColor = DarkCard),
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -412,11 +375,7 @@ private fun TimePickerScreen(
     initialMinutes: Int,
     onApply: (Int) -> Unit
 ) {
-    val pickerState = rememberPickerState(
-        initialNumberOfOptions = 181,
-        initiallySelectedOption = initialMinutes.coerceIn(0, 180),
-        repeatItems = false
-    )
+    var minutes by remember { mutableIntStateOf(initialMinutes.coerceIn(0, 180)) }
 
     Column(
         modifier = Modifier
@@ -427,33 +386,47 @@ private fun TimePickerScreen(
         verticalArrangement = Arrangement.SpaceBetween
     ) {
         Text(
-            text = "시간 설정 (분)",
+            text = "시간 직접 설정",
             color = Color.LightGray,
             fontSize = 12.sp
         )
 
-        Picker(
-            state = pickerState,
-            contentDescription = "분 선택",
-            modifier = Modifier
-                .fillMaxWidth()
-                .weight(1f)
-        ) { option ->
-            Text(
-                text = "${option}분",
-                color = if (option == pickerState.selectedOption) CyanAccent else Color.Gray,
-                fontSize = if (option == pickerState.selectedOption) 26.sp else 18.sp,
-                fontWeight = FontWeight.Bold
-            )
+        Text(
+            text = "${minutes}분",
+            color = CyanAccent,
+            fontSize = 34.sp,
+            fontWeight = FontWeight.Bold
+        )
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally)
+        ) {
+            listOf(-5, -1, 1, 5).forEach { delta ->
+                Button(
+                    onClick = { minutes = (minutes + delta).coerceIn(0, 180) },
+                    colors = ButtonDefaults.buttonColors(backgroundColor = DarkButton),
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(34.dp)
+                ) {
+                    Text(
+                        text = if (delta > 0) "+$delta" else "$delta",
+                        color = Color.White,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
         }
 
         Button(
-            onClick = { onApply(pickerState.selectedOption) },
+            onClick = { onApply(minutes) },
             colors = ButtonDefaults.buttonColors(backgroundColor = BlueStart),
             modifier = Modifier.size(44.dp)
         ) {
             Icon(
-                imageVector = Icons.Rounded.Check,
+                imageVector = Icons.Filled.Check,
                 contentDescription = "적용",
                 tint = Color.White
             )
@@ -521,7 +494,7 @@ private fun SaveMemoScreen(
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
-                            imageVector = Icons.Rounded.Check,
+                            imageVector = Icons.Filled.Check,
                             contentDescription = "저장",
                             tint = Color.White,
                             modifier = Modifier.size(16.dp)
@@ -607,7 +580,7 @@ private fun RecordsScreen(
                             )
                         }
                         Icon(
-                            imageVector = Icons.Rounded.Delete,
+                            imageVector = Icons.Filled.Delete,
                             contentDescription = "삭제",
                             tint = RedReset,
                             modifier = Modifier

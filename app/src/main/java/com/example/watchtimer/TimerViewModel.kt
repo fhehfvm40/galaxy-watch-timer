@@ -6,6 +6,7 @@ import android.media.AudioManager
 import android.media.ToneGenerator
 import android.os.Build
 import android.os.SystemClock
+import android.os.VibrationAttributes
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
@@ -51,14 +52,19 @@ class TimerViewModel(application: Application) : AndroidViewModel(application) {
     val uiState: StateFlow<TimerUiState> = _uiState.asStateFlow()
 
     private var timerJob: Job? = null
+    private var targetEndElapsedMs: Long = 0L
 
     fun addMinutes(minutes: Int) {
         val addedSeconds = minutes * 60L
         var shouldStart = false
         _uiState.update { state ->
             shouldStart = !state.isRunning
+            val newRemaining = state.remainingSeconds + addedSeconds
+            if (state.isRunning) {
+                targetEndElapsedMs += addedSeconds * 1000L
+            }
             state.copy(
-                remainingSeconds = state.remainingSeconds + addedSeconds,
+                remainingSeconds = newRemaining,
                 initialSeconds = state.initialSeconds + addedSeconds,
                 resetTapCount = 0
             )
@@ -80,24 +86,26 @@ class TimerViewModel(application: Application) : AndroidViewModel(application) {
 
     private fun startTimer() {
         if (timerJob?.isActive == true) return
+        val currentRemaining = _uiState.value.remainingSeconds
+        if (currentRemaining <= 0L) return
+
+        targetEndElapsedMs = SystemClock.elapsedRealtime() + currentRemaining * 1000L
         _uiState.update { it.copy(isRunning = true, resetTapCount = 0) }
 
         timerJob = viewModelScope.launch {
-            var nextTickAt = SystemClock.elapsedRealtime() + 1000L
             while (isActive && _uiState.value.isRunning) {
                 val now = SystemClock.elapsedRealtime()
-                val waitMs = (nextTickAt - now).coerceAtLeast(10L)
-                delay(waitMs)
-                nextTickAt += 1000L
+                val diffMs = targetEndElapsedMs - now
+                val nextRemaining = ((diffMs + 999L) / 1000L).coerceAtLeast(0L)
 
-                var finished = false
-                _uiState.update { state ->
-                    if (!state.isRunning) return@update state
-                    val nextRemaining = state.remainingSeconds - 1L
-                    if (nextRemaining <= 0L) {
-                        finished = true
+                if (diffMs <= 0L) {
+                    var continueRunning = false
+                    _uiState.update { state ->
+                        if (!state.isRunning) return@update state
                         val nextTotal = state.totalSeconds + state.initialSeconds
                         if (state.autoRepeat && state.initialSeconds > 0L) {
+                            continueRunning = true
+                            targetEndElapsedMs = SystemClock.elapsedRealtime() + state.initialSeconds * 1000L
                             state.copy(
                                 remainingSeconds = state.initialSeconds,
                                 totalSeconds = nextTotal
@@ -109,17 +117,19 @@ class TimerViewModel(application: Application) : AndroidViewModel(application) {
                                 isRunning = false
                             )
                         }
-                    } else {
-                        state.copy(remainingSeconds = nextRemaining)
                     }
-                }
-
-                if (finished) {
                     triggerAlert()
-                    if (!_uiState.value.isRunning) {
-                        break
+                    if (!continueRunning) break
+                } else {
+                    _uiState.update { state ->
+                        if (state.remainingSeconds != nextRemaining) {
+                            state.copy(remainingSeconds = nextRemaining)
+                        } else {
+                            state
+                        }
                     }
                 }
+                delay(250L)
             }
         }
     }
@@ -148,7 +158,7 @@ class TimerViewModel(application: Application) : AndroidViewModel(application) {
                 state.copy(
                     remainingSeconds = state.initialSeconds,
                     resetTapCount = nextCount,
-                    statusMessage = "한 번 더 누르면 누적 포함 전체 초기화"
+                    statusMessage = "한 번 더 누르면 전체 초기화"
                 )
             }
         }
@@ -260,12 +270,19 @@ class TimerViewModel(application: Application) : AndroidViewModel(application) {
             ctx.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
         }
 
-        val pattern = longArrayOf(0, 450, 200, 450, 200, 450)
-        vibrator?.vibrate(VibrationEffect.createWaveform(pattern, -1))
+        val effect = VibrationEffect.createWaveform(longArrayOf(0, 450, 200, 450, 200, 450), -1)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            val attrs = VibrationAttributes.Builder()
+                .setUsage(VibrationAttributes.USAGE_ALARM)
+                .build()
+            vibrator?.vibrate(effect, attrs)
+        } else {
+            vibrator?.vibrate(effect)
+        }
 
         viewModelScope.launch {
             runCatching {
-                val toneGen = ToneGenerator(AudioManager.STREAM_ALARM, 85)
+                val toneGen = ToneGenerator(AudioManager.STREAM_ALARM, 90)
                 repeat(3) {
                     toneGen.startTone(ToneGenerator.TONE_PROP_BEEP2, 350)
                     delay(550L)
