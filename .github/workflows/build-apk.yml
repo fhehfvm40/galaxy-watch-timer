@@ -5,6 +5,9 @@ on:
     branches: [ main, master ]
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -32,3 +35,15 @@ jobs:
         with:
           name: galaxy-watch-timer-apk
           path: app/build/outputs/apk/release/app-release.apk
+
+      - name: Publish APK to Latest Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if gh release view v1.0.0 >/dev/null 2>&1; then
+            gh release upload v1.0.0 app/build/outputs/apk/release/app-release.apk --clobber
+          else
+            gh release create v1.0.0 app/build/outputs/apk/release/app-release.apk \
+              --title "갤럭시 워치 타이머 (최신 빌드)" \
+              --notes "Wear OS 3.0+ (갤럭시 워치 4/5/6/7/Ultra)용 경량 APK입니다."
+          fi
