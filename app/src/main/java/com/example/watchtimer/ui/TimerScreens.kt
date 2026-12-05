@@ -24,6 +24,7 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -70,18 +71,7 @@ private val DarkCard = Color(0xFF222222)
 private val DarkButton = Color(0xFF333333)
 
 @Composable
-fun WatchTimerApp(
-    uiState: TimerUiState,
-    onSelectMinutes: (Int) -> Unit,
-    onToggleTimer: () -> Unit,
-    onResetTimer: () -> Unit,
-    onApplyCustomMinutes: (Int) -> Unit,
-    onToggleAutoRepeat: () -> Unit,
-    onToggleKeepScreenOn: () -> Unit,
-    onSaveRecord: (String) -> Unit,
-    onDeleteRecord: (Long) -> Unit,
-    onClearAllRecords: () -> Unit
-) {
+fun WatchTimerApp(timerViewModel: TimerViewModel) {
     val navController = rememberSwipeDismissableNavController()
 
     SwipeDismissableNavHost(
@@ -89,51 +79,56 @@ fun WatchTimerApp(
         startDestination = "home"
     ) {
         composable("home") {
+            val uiState by timerViewModel.uiState.collectAsState()
             TimerMainScreen(
                 uiState = uiState,
-                onSelectMinutes = onSelectMinutes,
-                onToggleTimer = onToggleTimer,
-                onResetTimer = onResetTimer,
+                onSelectMinutes = timerViewModel::selectMinutes,
+                onToggleTimer = timerViewModel::toggleTimer,
+                onResetTimer = timerViewModel::resetTimer,
                 onOpenTimePicker = { navController.navigate("time_picker") },
                 onOpenSettings = { navController.navigate("settings") }
             )
         }
 
         composable("settings") {
+            val uiState by timerViewModel.uiState.collectAsState()
             SettingsAndMenuScreen(
                 uiState = uiState,
-                onToggleAutoRepeat = onToggleAutoRepeat,
-                onToggleKeepScreenOn = onToggleKeepScreenOn,
+                onToggleAutoRepeat = timerViewModel::toggleAutoRepeat,
+                onToggleKeepScreenOn = timerViewModel::toggleKeepScreenOn,
                 onOpenSave = { navController.navigate("save_memo") },
                 onOpenRecords = { navController.navigate("records") }
             )
         }
 
         composable("time_picker") {
+            val uiState by timerViewModel.uiState.collectAsState()
             TimePickerScreen(
                 initialMinutes = (uiState.remainingSeconds / 60).toInt().coerceIn(0, 180),
                 onApply = { mins ->
-                    onApplyCustomMinutes(mins)
+                    timerViewModel.applyCustomMinutes(mins)
                     navController.popBackStack()
                 }
             )
         }
 
         composable("save_memo") {
+            val uiState by timerViewModel.uiState.collectAsState()
             SaveMemoScreen(
                 totalText = TimerViewModel.formatTime(uiState.totalSeconds),
                 onSave = { memo ->
-                    onSaveRecord(memo)
+                    timerViewModel.saveRecord(memo)
                     navController.popBackStack()
                 }
             )
         }
 
         composable("records") {
+            val uiState by timerViewModel.uiState.collectAsState()
             RecordsScreen(
                 records = uiState.records,
-                onDeleteRecord = onDeleteRecord,
-                onClearAll = onClearAllRecords
+                onDeleteRecord = timerViewModel::deleteRecord,
+                onClearAll = timerViewModel::clearAllRecords
             )
         }
     }
